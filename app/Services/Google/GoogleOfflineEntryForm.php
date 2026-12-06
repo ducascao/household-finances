@@ -272,8 +272,12 @@ class GoogleOfflineEntryForm implements OfflineEntryForm
         $client = GoogleClientOAuth::client();
         $token = $client->fetchAccessTokenWithRefreshToken($connection->refresh_token);
 
+        if (($token['error'] ?? null) === 'invalid_grant') {
+            throw new RuntimeException('A conexão com o Google expirou ou foi revogada: conecte de novo em Configurações → Google Drive (pelo localhost).');
+        }
+
         if (isset($token['error'])) {
-            throw new RuntimeException('O Google recusou o acesso: '.($token['error_description'] ?? $token['error']).'. Conecte o Google de novo.');
+            throw new RuntimeException('O Google recusou o acesso: '.($token['error_description'] ?? $token['error']).'.');
         }
 
         return $client;
