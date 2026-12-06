@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Transactions\Actions;
 
+use App\Domain\CreditCard\ConvertToInstallmentPurchase;
 use App\Domain\CreditCard\CreateInstallmentPurchase;
 use App\Domain\CreditCard\UpdateInstallmentPurchase;
 use App\Enums\AccountType;
 use App\Filament\Forms\MoneyInput;
 use App\Filament\Resources\Transactions\Schemas\TransactionForm;
+use App\Filament\Resources\Transactions\TransactionResource;
 use App\Models\Account;
 use App\Models\InstallmentGroup;
 use App\Models\Transaction;
@@ -121,6 +123,66 @@ class InstallmentActions
                     $action->halt();
                 }
             });
+    }
+
+    /**
+     * Lançamento avulso de cartão vira a parcela k de uma compra em N parcelas.
+     */
+    public static function convert(bool $redirectToList = false): Action
+    {
+        return Action::make('convertToInstallments')
+            ->label('Converter em parcelada')
+            ->icon(Heroicon::OutlinedCreditCard)
+            ->color('gray')
+            ->modalHeading('Converter em compra parcelada')
+            ->modalDescription('O valor deste lançamento passa a ser o de cada parcela. As parcelas seguintes entram nas próximas faturas; as anteriores não são criadas.')
+            ->modalSubmitActionLabel('Converter')
+            ->visible(fn (Transaction $record): bool => self::canConvert($record))
+            ->authorize(fn (Transaction $record): bool => self::user()->can('update', $record))
+            ->fillForm(['current' => 1])
+            ->schema(fn (Schema $schema): Schema => $schema->columns(2)->components([
+                TextInput::make('installments')
+                    ->label('Total de parcelas')
+                    ->integer()
+                    ->minValue(2)
+                    ->maxValue(72)
+                    ->required(),
+                TextInput::make('current')
+                    ->label('Esta é a parcela nº')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(72)
+                    ->required(),
+            ]))
+            ->action(function (Transaction $record, array $data, Action $action) use ($redirectToList): void {
+                try {
+                    $group = app(ConvertToInstallmentPurchase::class)->execute(self::user(), $record, $data);
+                } catch (ValidationException $e) {
+                    Notification::make()->danger()->title($e->getMessage())->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                $created = $group->installments - (int) $data['current'];
+                Notification::make()->success()
+                    ->title("Convertido em {$group->installments} parcelas".($created > 0 ? "; {$created} lançada(s) nas próximas faturas." : '.'))
+                    ->send();
+
+                if ($redirectToList) {
+                    $action->redirect(TransactionResource::getUrl('index'));
+                }
+            });
+    }
+
+    private static function canConvert(Transaction $record): bool
+    {
+        if ($record->isTransfer() || $record->installment_group_id !== null || $record->isAssetTrade()
+            || $record->debt_id !== null || $record->asset_income_id !== null || ! $record->amount->isNegative()) {
+            return false;
+        }
+
+        return Account::withoutGlobalScopes()->find($record->account_id)?->isCreditCard() ?? false;
     }
 
     private static function user(): User
