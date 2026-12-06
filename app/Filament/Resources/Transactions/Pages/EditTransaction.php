@@ -6,6 +6,7 @@ use App\Domain\Transactions\UpdateTransaction;
 use App\Enums\CategoryType;
 use App\Filament\Concerns\RunsDomainActions;
 use App\Filament\Resources\Transactions\Actions\AttachmentActions;
+use App\Filament\Resources\Transactions\Actions\InstallmentActions;
 use App\Filament\Resources\Transactions\Actions\TransferActions;
 use App\Filament\Resources\Transactions\Concerns\ManagesAttachments;
 use App\Filament\Resources\Transactions\TransactionResource;
@@ -27,6 +28,7 @@ class EditTransaction extends EditRecord
     {
         return [
             AttachmentActions::manage($this->record),
+            InstallmentActions::convert(redirectToList: true),
             TransferActions::delete(),
         ];
     }

@@ -178,6 +178,7 @@ class TransactionsTable
                     EditAction::make()
                         ->hidden(fn (Transaction $record): bool => $record->isTransfer() || $record->installment_group_id !== null || $record->isAssetTrade() || $record->debt_id !== null),
                     InstallmentActions::edit(),
+                    InstallmentActions::convert(),
                     TransferActions::edit(),
                     TransferActions::delete(),
                 ]),
