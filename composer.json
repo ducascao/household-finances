@@ -86,7 +86,9 @@
             "dont-discover": []
         },
         "google/apiclient-services": [
-            "Drive"
+            "Drive",
+            "Forms",
+            "Sheets"
         ]
     },
     "config": {

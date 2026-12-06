@@ -7,10 +7,12 @@ use App\Contracts\ExchangeRateProvider;
 use App\Contracts\ForeignQuoteProvider;
 use App\Contracts\GoogleOAuth;
 use App\Contracts\InterestRateProvider;
+use App\Contracts\OfflineEntryForm;
 use App\Contracts\PdfTextExtractor;
 use App\Contracts\QuoteProvider;
 use App\Services\Google\FilesystemAttachmentStorage;
 use App\Services\Google\GoogleClientOAuth;
+use App\Services\Google\GoogleOfflineEntryForm;
 use App\Services\Pdf\PopplerPdfTextExtractor;
 use App\Services\Quotes\BrapiQuoteProvider;
 use App\Services\Quotes\FinnhubQuoteProvider;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(GoogleOAuth::class, GoogleClientOAuth::class);
         $this->app->bind(AttachmentStorage::class, FilesystemAttachmentStorage::class);
+        $this->app->bind(OfflineEntryForm::class, GoogleOfflineEntryForm::class);
         $this->app->bind(QuoteProvider::class, BrapiQuoteProvider::class);
         $this->app->bind(ForeignQuoteProvider::class, FinnhubQuoteProvider::class);
         $this->app->bind(InterestRateProvider::class, BcbSgsProvider::class);

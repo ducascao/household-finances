@@ -16,8 +16,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $refresh_token
  * @property string $root_folder
  * @property int|null $connected_by
+ * @property string|null $offline_form_id
+ * @property string|null $offline_spreadsheet_id
  */
-#[Fillable(['email', 'refresh_token', 'root_folder', 'connected_by'])]
+#[Fillable(['email', 'refresh_token', 'root_folder', 'connected_by', 'offline_form_id', 'offline_spreadsheet_id'])]
 #[Hidden(['refresh_token'])]
 class GoogleConnection extends Model
 {
