@@ -105,13 +105,18 @@ class MonthlySummary
      * Saldo das contas ativas no fim do mês: pagos até o fim do mês e, se o mês ainda não acabou,
      * os previstos que vencem até lá (inclusive atrasados).
      *
+     * Com $accountIds, só essas contas (as que não forem visíveis ficam de fora pelos escopos).
+     *
+     * @param  list<int>|null  $accountIds
      * @return list<array{account: Account, today: int, scheduled: int, projected: int}>
      */
-    public function projection(Carbon $month): array
+    public function projection(Carbon $month, ?array $accountIds = null): array
     {
         $end = $month->copy()->endOfMonth()->startOfDay();
 
-        return Account::query()->active()->orderBy('name')->get()
+        return Account::query()->active()
+            ->when($accountIds !== null, fn ($query) => $query->whereKey($accountIds))
+            ->orderBy('name')->get()
             ->map(function (Account $account) use ($end): array {
                 $today = AccountBalance::of($account)->getMinorAmount()->toInt();
                 $projected = AccountBalance::at($account, $end)->getMinorAmount()->toInt();

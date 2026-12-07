@@ -82,6 +82,32 @@
                                 </table>
                             @endif
 
+                            @if ($m['invoices'] !== [])
+                                <h3 style="{{ $h3 }}">Faturas dos cartões</h3>
+                                @foreach ($m['invoices'] as $card)
+                                    <table style="{{ $table }} margin-bottom: 10px;">
+                                        <tr>
+                                            <th style="{{ $th }}">{{ $card['card'] }}</th>
+                                            <th style="{{ $thRight }}">Vencimento</th>
+                                            <th style="{{ $thRight }}">Situação</th>
+                                            <th style="{{ $thRight }}">Valor</th>
+                                        </tr>
+                                        @foreach ($card['invoices'] as $invoice)
+                                            <tr>
+                                                <td style="{{ $td }} {{ $invoice['current'] ? 'font-weight: 600;' : '' }}">{{ $invoice['month'] }}@if ($invoice['current']) <span style="{{ $muted }}">· atual</span>@endif</td>
+                                                <td style="{{ $tdRight }}">{{ $invoice['due_date'] }}</td>
+                                                <td style="{{ $tdRight }} {{ $invoice['overdue'] ? $red : '' }}">{{ $invoice['status'] }}</td>
+                                                <td style="{{ $tdRight }} {{ $invoice['current'] ? 'font-weight: 600;' : '' }}">{{ $invoice['amount'] }}</td>
+                                            </tr>
+                                        @endforeach
+                                        <tr>
+                                            <td style="{{ $td }} {{ $muted }}" colspan="3">Total comprometido</td>
+                                            <td style="{{ $tdRight }} font-weight: 600;">{{ $card['total'] }}</td>
+                                        </tr>
+                                    </table>
+                                @endforeach
+                            @endif
+
                             <h3 style="{{ $h3 }}">Saldo projetado no fim do mês</h3>
                             @if ($m['projection'] === [])
                                 <p style="margin: 0; {{ $muted }}">Nenhuma conta.</p>
