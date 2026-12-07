@@ -15,6 +15,9 @@ Schedule::job(new GenerateRecurringTransactions)->hourly()->withoutOverlapping()
 // Cópia do backup do Postgres (feito às 03:00 pelo container backup) para o Google Drive.
 Schedule::command('app:backup-to-drive')->dailyAt('04:00')->withoutOverlapping();
 
+// Lançamentos feitos fora de casa pelo Google Forms: importa e apaga da planilha (nada a fazer sem formulário).
+Schedule::command('app:sync-offline-entries')->hourly()->withoutOverlapping();
+
 // Cotações da carteira: dias úteis, depois do fechamento da B3.
 Schedule::job(new FetchQuotes)->weekdays()->at('19:00')->withoutOverlapping();
 

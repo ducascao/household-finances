@@ -110,6 +110,32 @@ também é copiado para `Finanças de Casa/Backups` (mantidos 30 dias). Com mais
 
 Para desenvolver sem conta Google, use `ATTACHMENTS_DISK=local` no `.env`.
 
+### Lançar fora de casa (Google Forms)
+
+Com o servidor desligado ou fora da rede de casa, os lançamentos vão por um formulário do Google Forms.
+As respostas caem numa planilha, e o servidor as importa quando estiver ligado e apaga da planilha as linhas importadas.
+
+Configuração (uma vez, com o Google Drive já conectado):
+
+1. No Google Cloud Console, no mesmo projeto, ative também a **Google Forms API** e a **Google Sheets API**.
+   O escopo continua `drive.file`: formulário e planilha são criados pelo próprio app.
+2. Rode `docker compose exec app php artisan app:offline-form:setup`. O comando mostra o link para responder
+   (guarde no celular), o link de edição do formulário e o da planilha.
+3. No formulário (link de edição) → **Respostas** → **Vincular ao Planilhas** → **Selecionar planilha existente**
+   → escolha "Finanças de Casa — lançamentos (respostas)". O Google não deixa fazer esse vínculo por código.
+
+Uso:
+
+- O formulário exige login no Google e registra o e-mail. Só são aceitas respostas de e-mails de membros do lar
+  (ou da conta Google conectada, que vale por quem a conectou); quem respondeu fica como "pago por".
+- Conta e Categoria são listas, atualizadas a cada sincronização (contas ativas que quem conectou o Google vê).
+  Despesa ou receita vem da categoria; o valor é sem sinal. Com **Parcelas** (2 a 72, só cartão) vira compra parcelada,
+  com o valor total.
+- `app:sync-offline-entries` roda de hora em hora pelo scheduler (ou na mão). Linhas com problema ficam na planilha
+  e o motivo aparece na aba **Erros**: corrija a linha na planilha (ou apague e responda de novo).
+- Uma resposta já importada não é lançada de novo, mesmo se a linha não tiver sido apagada.
+- `app:offline-form:setup --replace` cria outro formulário no lugar do atual.
+
 ## Investimentos (cotações e CDI)
 
 - **Cotações da B3:** crie um token gratuito em [brapi.dev](https://brapi.dev) e coloque em `BRAPI_TOKEN` no `.env`.
