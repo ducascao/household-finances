@@ -2,13 +2,16 @@
 
 namespace App\Domain\Reports\Email;
 
+use App\Domain\CreditCard\UpcomingInvoices;
 use App\Domain\Investments\Portfolio;
 use App\Domain\Investments\PortfolioRow;
 use App\Domain\Investments\Quantity;
 use App\Domain\NetWorth\NetWorthHistory;
 use App\Domain\Reports\MonthlySummary;
+use App\Enums\InvoiceStatus;
 use App\Enums\ReportSection;
 use App\Enums\ReportView;
+use App\Models\Account;
 use App\Models\Household;
 use App\Models\Scopes\VisibleAccountScope;
 use App\Models\User;
@@ -30,12 +33,36 @@ class BuildFinancialReport
         private readonly MonthlySummary $summary,
         private readonly NetWorthHistory $netWorth,
         private readonly Portfolio $portfolio,
+        private readonly UpcomingInvoices $invoices,
     ) {}
 
     /**
-     * @param  list<ReportSection>  $sections
+     * Contas e cartões ativos que a visão deixa mostrar, para escolher no envio (id => nome).
+     * Roda com quem envia logado, como execute().
+     *
+     * @return array<int, string>
      */
-    public function execute(User $sender, array $sections, ReportView $view, ?Carbon $month = null, ?string $message = null): FinancialReport
+    public function accountOptions(User $sender, ReportView $view): array
+    {
+        if (Auth::id() !== $sender->id) {
+            throw new LogicException('As contas são listadas com quem envia logado.');
+        }
+
+        $list = fn (): array => Account::query()->active()
+            ->orderBy('name')
+            ->get()
+            ->sortBy(fn (Account $account): string => ($account->isCreditCard() ? '1' : '0').mb_strtolower($account->name))
+            ->mapWithKeys(fn (Account $account): array => [$account->id => $account->isCreditCard() ? "{$account->name} (cartão)" : $account->name])
+            ->all();
+
+        return $view === ReportView::Shared ? VisibleAccountScope::onlyShared($list) : $list();
+    }
+
+    /**
+     * @param  list<ReportSection>  $sections
+     * @param  list<int>|null  $accountIds  contas do saldo projetado e cartões das faturas (null = todos visíveis)
+     */
+    public function execute(User $sender, array $sections, ReportView $view, ?Carbon $month = null, ?string $message = null, ?array $accountIds = null): FinancialReport
     {
         if (Auth::id() !== $sender->id) {
             throw new LogicException('O resumo é montado com quem envia logado.');
@@ -50,7 +77,7 @@ class BuildFinancialReport
             generatedAt: now()->format('d/m/Y H:i'),
             sectionLabels: array_map(fn (ReportSection $section): string => $section->label(), $sections),
             message: filled($message) ? trim((string) $message) : null,
-            monthly: in_array(ReportSection::MonthlySummary, $sections, true) ? $this->monthly($month ?? today()) : null,
+            monthly: in_array(ReportSection::MonthlySummary, $sections, true) ? $this->monthly($month ?? today(), $accountIds) : null,
             netWorth: in_array(ReportSection::NetWorth, $sections, true) ? $this->netWorth($sender, $shared) : null,
             portfolio: in_array(ReportSection::Portfolio, $sections, true) ? $this->portfolio() : null,
         );
@@ -59,9 +86,10 @@ class BuildFinancialReport
     }
 
     /**
+     * @param  list<int>|null  $accountIds
      * @return array<string, mixed>
      */
-    private function monthly(Carbon $month): array
+    private function monthly(Carbon $month, ?array $accountIds): array
     {
         $totals = $this->summary->totals($month);
         $row = fn (string $label, array $values): array => [
@@ -87,7 +115,25 @@ class BuildFinancialReport
             'scheduled' => MoneyFormatter::formatMinor($item['scheduled'], $item['account']->currency),
             'projected' => MoneyFormatter::formatMinor($item['projected'], $item['account']->currency),
             'negative' => $item['projected'] < 0,
-        ], $this->summary->projection($month));
+        ], array_values(array_filter(
+            $this->summary->projection($month, $accountIds),
+            // Cartão fica fora do saldo projetado: as faturas aparecem na parte de cima.
+            fn (array $item): bool => ! $item['account']->isCreditCard(),
+        )));
+
+        $invoices = array_map(fn (array $card): array => [
+            'card' => $card['account']->name,
+            'total' => MoneyFormatter::format($card['total']),
+            'invoices' => array_map(fn (array $row): array => [
+                'month' => $row['invoice']->label(),
+                'due_date' => $row['invoice']->due_date->format('d/m/Y'),
+                'status' => $row['invoice']->isOverdue() ? 'Vencida' : $row['invoice']->status()->label(),
+                'overdue' => $row['invoice']->isOverdue(),
+                'closed' => $row['invoice']->status() === InvoiceStatus::Closed,
+                'current' => $row['current'],
+                'amount' => MoneyFormatter::format($row['due']),
+            ], $card['invoices']),
+        ], $this->invoices->forCards($accountIds));
 
         return [
             'title' => ucfirst($month->copy()->locale('pt_BR')->translatedFormat('F/Y')),
@@ -95,6 +141,7 @@ class BuildFinancialReport
             'result' => self::money($totals['result']),
             'result_negative' => $totals['result'] < 0,
             'categories' => $categories,
+            'invoices' => $invoices,
             'projection' => $projection,
             'other_currencies' => $this->summary->otherCurrencies($month),
         ];

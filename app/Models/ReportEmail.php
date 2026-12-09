@@ -21,9 +21,10 @@ use Illuminate\Support\Carbon;
  * @property list<string> $sections
  * @property ReportView $view
  * @property Carbon|null $month
+ * @property list<int>|null $accounts
  * @property Carbon $created_at
  */
-#[Fillable(['sender_id', 'recipients', 'sections', 'view', 'month'])]
+#[Fillable(['sender_id', 'recipients', 'sections', 'view', 'month', 'accounts'])]
 class ReportEmail extends Model
 {
     use BelongsToHousehold;
@@ -46,6 +47,7 @@ class ReportEmail extends Model
             'sections' => 'array',
             'view' => ReportView::class,
             'month' => 'date',
+            'accounts' => 'array',
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Reports\Email\BuildFinancialReport;
 use App\Domain\Reports\Email\SendFinancialReport;
 use App\Domain\Reports\MonthlySummary as Summary;
 use App\Enums\ReportSection;
@@ -22,6 +23,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Icons\Heroicon;
@@ -115,10 +117,21 @@ class SendReport extends Page implements HasActions, HasSchemas, HasTable
                         ->options(ReportView::options())
                         ->default(ReportView::Shared->value)
                         ->live()
+                        // As contas oferecidas mudam com a visão: volta a marcar todas as da nova visão.
+                        ->afterStateUpdated(fn (Set $set, ?string $state) => $set('accounts', array_keys(self::accountOptions($state))))
                         ->helperText(fn (Get $get): string => $get('view') === ReportView::Mine->value
                             ? 'Atenção: quem receber vai ver os valores das suas contas pessoais.'
                             : 'Só contas, bens e investimentos compartilhados do lar.')
                         ->required(),
+                    CheckboxList::make('accounts')
+                        ->label('Contas e cartões no resumo do mês')
+                        ->helperText('Cartões aparecem em "Faturas dos cartões" (atual e futuras); as contas, no saldo projetado.')
+                        ->options(fn (Get $get): array => self::accountOptions($get('view')))
+                        ->default(fn (): array => array_keys(self::accountOptions(ReportView::Shared->value)))
+                        ->bulkToggleable()
+                        ->columns(2)
+                        ->visible(fn (Get $get): bool => in_array(ReportSection::MonthlySummary->value, (array) $get('sections'), true))
+                        ->required(fn (Get $get): bool => in_array(ReportSection::MonthlySummary->value, (array) $get('sections'), true)),
                     Textarea::make('message')
                         ->label('Mensagem (opcional)')
                         ->rows(3)
@@ -132,6 +145,7 @@ class SendReport extends Page implements HasActions, HasSchemas, HasTable
                             'view' => $data['view'] ?? null,
                             'month' => $data['month'] ?? null,
                             'message' => $data['message'] ?? null,
+                            'accounts' => $data['accounts'] ?? [],
                         ]);
                     } catch (ValidationException $e) {
                         Notification::make()->danger()->title('Não foi possível enviar')->body($e->getMessage())->send();
@@ -159,6 +173,14 @@ class SendReport extends Page implements HasActions, HasSchemas, HasTable
         return Household::find($user->current_household_id)?->users()->orderBy('name')->get()
             ->mapWithKeys(fn (User $member): array => [$member->email => $member->name.' ('.$member->email.')'.($member->is($user) ? ' · você' : '')])
             ->all() ?? [];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function accountOptions(?string $view): array
+    {
+        return app(BuildFinancialReport::class)->accountOptions(self::sender(), ReportView::tryFrom((string) $view) ?? ReportView::Shared);
     }
 
     private static function sender(): User
